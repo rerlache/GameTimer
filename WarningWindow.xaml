@@ -23,13 +23,30 @@
                        TextWrapping="Wrap"
                        FontSize="14"
                        Foreground="#78350F"/>
-            <Button x:Name="OkButton"
-                    Content="OK"
-                    Width="90"
-                    Height="32"
-                    Margin="0,18,0,0"
-                    HorizontalAlignment="Right"
-                    Click="OkButton_Click"/>
+            <Grid x:Name="ConfirmationButtons"
+                  Visibility="Collapsed"
+                  Margin="0,18,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="NoButton"
+                        Grid.Column="1"
+                        Content="No"
+                        Width="90"
+                        Height="32"
+                        Margin="0,0,10,0"
+                        IsCancel="True"
+                        Click="NoButton_Click"/>
+                <Button x:Name="YesButton"
+                        Grid.Column="2"
+                        Content="Yes"
+                        Width="90"
+                        Height="32"
+                        IsDefault="True"
+                        Click="YesButton_Click"/>
+            </Grid>
         </StackPanel>
     </Border>
 </Window>

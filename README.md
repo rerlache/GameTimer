@@ -2,7 +2,7 @@
 
 [![Publish GameTimer](https://github.com/rerlache/GameTimer/actions/workflows/publish.yml/badge.svg?branch=main)](https://github.com/rerlache/GameTimer/actions/workflows/publish.yml)
 
-**Current project version:** 1.0.0  
+**Current project version:** maintained in `GameTimer.csproj`  
 **Latest release:** [Download the latest GameTimer build](https://github.com/rerlache/GameTimer/releases/latest)
 
 GameTimer is a Windows WPF desktop utility that selects a game process, counts down to a configured end time, warns before the deadline, and closes the game.
@@ -55,14 +55,14 @@ The `Publish GameTimer` workflow builds and publishes the application when:
 
 A README-only or documentation-only push does not trigger the workflow.
 
-The workflow runs on `windows-latest`, reads project base version `1.0.0`, and combines it with GitHub's `run_number` to create a build identity such as `1.0.0-build.42`. Git tags are not used as application versions.
+The workflow runs on `windows-latest`, reads the project base version from `GameTimer.csproj`, and combines it with GitHub's `run_number` to create a build identity such as `{project_version}-build.{run_number}`. Git tags are not used as application versions.
 
 Each successful run:
 
 - Publishes the framework-dependent, win-x64, single-file application.
-- Uploads an Actions artifact named `GameTimer-win-x64-1.0.0-build.42`.
-- Creates `GameTimer-win-x64-1.0.0-build.42.zip` as the release asset.
-- Creates or updates a GitHub Release named `GameTimer 1.0.0 — Build 42`.
+- Uploads an Actions artifact named `GameTimer-win-x64-{project_version}-build.{run_number}`.
+- Creates `GameTimer-win-x64-{project_version}-build.{run_number}.zip` as the release asset.
+- Creates or updates a GitHub Release named `GameTimer {project_version} — Build {run_number}`.
 - Deletes older matching Actions artifacts after the release succeeds.
 
 GitHub Actions artifacts and GitHub Releases are both downloadable. The Release contains a ZIP with the executable and published support files directly; it does not contain a second nested project ZIP.

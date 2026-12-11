@@ -9,6 +9,9 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Reflection;
+using FormsNotifyIcon = System.Windows.Forms.NotifyIcon;
+using FormsContextMenuStrip = System.Windows.Forms.ContextMenuStrip;
+using FormsToolStripMenuItem = System.Windows.Forms.ToolStripMenuItem;
 
 namespace GameTimer
 {
@@ -31,6 +34,8 @@ namespace GameTimer
         private string _selectedProcessName = "AUTO";
         private bool _isAutoDetectMode = false;
         private bool _isShuttingDown = false;
+        private bool _closeConfirmationOpen = false;
+        private FormsNotifyIcon? _trayIcon;
 
         // Common non-game background apps to ignore during auto-detection
         private static readonly HashSet<string> IgnoredProcesses = new(StringComparer.OrdinalIgnoreCase)
@@ -57,7 +62,7 @@ namespace GameTimer
 
         private static SolidColorBrush CreateFrozenBrush(string hex)
         {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            var brush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
             brush.Freeze();
             return brush;
         }
@@ -85,11 +90,11 @@ namespace GameTimer
                 .InformationalVersion
                 ?.Split('+')[0]
                 .Trim()
-                ?? "1.0.0";
+                ?? "Unknown";
 
             if (string.IsNullOrWhiteSpace(version))
             {
-                version = "1.0.0";
+                version = "Unknown";
             }
 
             Title = $"Game Curfew Timer v{version}";
@@ -297,8 +302,8 @@ namespace GameTimer
             else
             {
                 LoadRunningProcesses();
-                MessageBox.Show("No active game window could be automatically detected. Please select your game from the dropdown list.",
-                                "No Game Found", MessageBoxButton.OK, MessageBoxImage.Information);
+                System.Windows.MessageBox.Show("No active game window could be automatically detected. Please select your game from the dropdown list.",
+                                "No Game Found", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             }
         }
 
@@ -308,7 +313,7 @@ namespace GameTimer
             {
                 if (CmbProcesses.SelectedItem is not GameProcessItem selectedGame)
                 {
-                    MessageBox.Show("Please select a target game from the dropdown.", "No Target Selected", MessageBoxButton.OK, MessageBoxImage.Error);
+                    System.Windows.MessageBox.Show("Please select a target game from the dropdown.", "No Target Selected", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                     return;
                 }
 
@@ -330,7 +335,7 @@ namespace GameTimer
                 {
                     ShowWarningWindow(
                         "Session Time Limit",
-                        "A game session can be no longer than 2 hours 30 minutes. The end time dropdown has been updated; please choose a valid time.",
+                        "A game session can be no longer than 10 hours. The end time dropdown has been updated; please choose a valid time.",
                         false,
                         12);
                     return;
@@ -341,7 +346,7 @@ namespace GameTimer
                 {
                     ShowWarningWindow(
                         "Session Time Limit",
-                        "A game session can be no longer than 2 hours 30 minutes. The timer was limited to 2 hours 30 minutes and the dropdowns were updated.",
+                        "A game session can be no longer than 10 hours. The timer was limited to 10 hours and the dropdowns were updated.",
                         false,
                         12);
                     RefreshAvailableEndTimes(now);
@@ -383,12 +388,14 @@ namespace GameTimer
 
                 BtnToggle.Content = "Stop Timer";
                 BtnToggle.Background = StopBrush;
+                BtnToggle.IsEnabled = true;
                 LblStatus.Foreground = BlueBrush;
                 LblStatus.Text = $"Tracking '{_selectedProcessName}.exe' | End: {_targetEndTime:HH:mm}";
 
                 UpdateCountdownDisplay(_targetEndTime - now);
                 UpdateProcessSessionTime();
                 _timer.Start();
+                EnterTrayMode();
             }
             else
             {
@@ -502,6 +509,7 @@ namespace GameTimer
 
             // Update big countdown display
             UpdateCountdownDisplay(remaining);
+            LockStopButton(now >= _targetWarnTime || remaining.TotalMinutes <= 5.0);
             UpdateProcessSessionTime();
 
             // 2. Initial configured warning
@@ -532,19 +540,28 @@ namespace GameTimer
             }
         }
 
+        private void LockStopButton(bool locked)
+        {
+            BtnToggle.IsEnabled = !locked;
+
+            if (locked)
+            {
+                BtnToggle.Content = "Stop Timer (Locked)";
+                BtnToggle.Background = DarkGrayBrush;
+            }
+            else
+            {
+                BtnToggle.Content = "Stop Timer";
+                BtnToggle.Background = StopBrush;
+            }
+        }
+
         private void UpdateCountdownDisplay(TimeSpan remaining)
         {
             LblCountdown.Text = remaining.ToString(@"hh\:mm\:ss");
 
             if (remaining.TotalMinutes <= 5.0)
             {
-                if (WindowState == WindowState.Minimized)
-                {
-                    WindowState = WindowState.Normal;
-                }
-
-                Activate();
-
                 CountdownBorder.Background = PaleRedBrush;
                 LblCountdown.Foreground = RedBrush;
                 LblStatus.Foreground = RedBrush;
@@ -691,7 +708,7 @@ namespace GameTimer
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Failed to close {_selectedProcessName}: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    System.Windows.MessageBox.Show($"Failed to close {_selectedProcessName}: {ex.Message}", "Error", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
                 }
             }
         }
@@ -710,6 +727,7 @@ namespace GameTimer
             _lastMinuteWarning = -1;
             _lastProcessPollUtc = DateTime.MinValue;
             _isShuttingDown = false;
+            _closeConfirmationOpen = false;
 
             CmbProcesses.IsEnabled = true;
             BtnRefresh.IsEnabled = true;
@@ -718,15 +736,21 @@ namespace GameTimer
             CmbMinute.IsEnabled = true;
             CmbWarnMinutes.IsEnabled = true;
 
+            BtnToggle.IsEnabled = true;
+            BtnToggle.Content = "Start Timer";
+            BtnToggle.Background = GreenBrush;
+            LblStatus.Foreground = BlueBrush;
+            LblStatus.Text = statusText;
+
+            ExitTrayMode(true);
             RefreshAvailableEndTimes(DateTime.Now);
         }
 
         protected override void OnClosing(CancelEventArgs e)
         {
-            _warningWindow?.Close();
-
             if (_isShuttingDown)
             {
+                ExitTrayMode(false);
                 base.OnClosing(e);
                 return;
             }
@@ -735,40 +759,55 @@ namespace GameTimer
             {
                 e.Cancel = true;
 
+                if (_closeConfirmationOpen)
+                    return;
+
+                _closeConfirmationOpen = true;
+
                 string targetDescription = string.IsNullOrWhiteSpace(_selectedProcessName)
                     ? "the selected game"
                     : $"'{_selectedProcessName}.exe'";
 
-                MessageBoxResult result = MessageBox.Show(
-                    $"Closing GameTimer will also hard-close {targetDescription} immediately.\n\nDo you want to close the timer and the game?",
-                    "Close GameTimer",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.No,
-                    MessageBoxOptions.DefaultDesktopOnly);
-
-                if (result != MessageBoxResult.Yes)
-                    return;
-
-                _isShuttingDown = true;
-                _timer.Stop();
-
-                if (!_isAutoDetectMode)
-                {
-                    RefreshTargetProcessIds();
-                }
-                else if (!string.IsNullOrWhiteSpace(_selectedProcessName))
-                {
-                    RefreshTargetProcessIds();
-                }
-
-                CloseTargetProcessHard();
-                Application.Current.Shutdown();
-                base.OnClosing(e);
+                _ = ConfirmCloseAsync(targetDescription);
                 return;
             }
 
+            ExitTrayMode(false);
             base.OnClosing(e);
+        }
+
+        private async Task ConfirmCloseAsync(string targetDescription)
+        {
+            if (_warningWindow == null)
+            {
+                _warningWindow = new WarningWindow(this);
+                _warningWindow.Closed += (_, _) => _warningWindow = null;
+            }
+
+            bool confirmed = await _warningWindow.ShowConfirmationAsync(
+                "Close GameTimer",
+                $"Closing GameTimer will also hard-close {targetDescription} immediately.\n\nDo you want to close the timer and the game?",
+                true);
+
+            _closeConfirmationOpen = false;
+
+            if (!confirmed)
+                return;
+
+            _isShuttingDown = true;
+            _timer.Stop();
+
+            if (!_isAutoDetectMode)
+            {
+                RefreshTargetProcessIds();
+            }
+            else if (!string.IsNullOrWhiteSpace(_selectedProcessName))
+            {
+                RefreshTargetProcessIds();
+            }
+
+            CloseTargetProcessHard();
+            System.Windows.Application.Current.Shutdown();
         }
 
         private void CloseTargetProcessHard()
@@ -806,16 +845,81 @@ namespace GameTimer
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(
+                    System.Windows.MessageBox.Show(
                         $"Failed to hard-close {_selectedProcessName}: {ex.Message}",
                         "Error",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error);
+                        System.Windows.MessageBoxButton.OK,
+                        System.Windows.MessageBoxImage.Error);
                 }
             }
         }
 
-        private static readonly TimeSpan MaximumSessionDuration = TimeSpan.FromMinutes(150);
+        private void EnterTrayMode()
+        {
+            if (_trayIcon == null)
+            {
+                var menu = new FormsContextMenuStrip();
+
+                var showItem = new FormsToolStripMenuItem("Show GameTimer");
+                showItem.Click += (_, _) => RestoreFromTray();
+
+                var exitItem = new FormsToolStripMenuItem("Exit");
+                exitItem.Click += (_, _) => Close();
+
+                menu.Items.Add(showItem);
+                menu.Items.Add(exitItem);
+
+                var trayIcon = new FormsNotifyIcon
+                {
+                    Text = "GameTimer",
+                    ContextMenuStrip = menu,
+                    Visible = true
+                };
+
+                try
+                {
+                    string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "AppIcon.ico");
+                    trayIcon.Icon = System.IO.File.Exists(iconPath)
+                        ? new System.Drawing.Icon(iconPath)
+                        : System.Drawing.SystemIcons.Application;
+                }
+                catch
+                {
+                    trayIcon.Icon = System.Drawing.SystemIcons.Application;
+                }
+
+                trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+                _trayIcon = trayIcon;
+            }
+
+            ShowInTaskbar = false;
+            Hide();
+        }
+
+        private void RestoreFromTray()
+        {
+            Show();
+            ShowInTaskbar = true;
+            WindowState = WindowState.Normal;
+            Activate();
+        }
+
+        private void ExitTrayMode(bool restoreWindow)
+        {
+            if (_trayIcon != null)
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
+
+            if (restoreWindow)
+            {
+                RestoreFromTray();
+            }
+        }
+
+        private static readonly TimeSpan MaximumSessionDuration = TimeSpan.FromHours(10);
         private readonly List<DateTime> _availableEndTimes = new();
         private WarningWindow? _warningWindow;
     }

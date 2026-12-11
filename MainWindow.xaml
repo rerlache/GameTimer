@@ -147,7 +147,7 @@
                            HorizontalAlignment="Center"
                            Margin="0,2,0,0"/>
                 <TextBlock x:Name="LblVersion"
-                           Text="Version: v1.0.0"
+                           Text="Version: Loading"
                            FontSize="10"
                            Foreground="#6B7280"
                            HorizontalAlignment="Center"/>
