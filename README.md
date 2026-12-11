@@ -5,7 +5,7 @@
 
 **GameTimer** is a Windows desktop utility that starts a countdown for a selected game, warns you before the deadline, and closes the game when the session ends.
 
-> **Current version:** `1.3.0`  
+> **Current version:** `1.3.1`  
 > **Latest build:** [Download the latest release](https://github.com/rerlache/GameTimer/releases/latest)
 
 ## Download

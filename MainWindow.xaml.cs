@@ -889,9 +889,11 @@ namespace GameTimer
 
                 try
                 {
-                    string iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "AppIcon.ico");
-                    trayIcon.Icon = System.IO.File.Exists(iconPath)
-                        ? new System.Drawing.Icon(iconPath)
+                    var iconResource = System.Windows.Application.GetResourceStream(
+                        new Uri("pack://application:,,,/AppIcon.ico", UriKind.Absolute));
+
+                    trayIcon.Icon = iconResource?.Stream != null
+                        ? new System.Drawing.Icon(iconResource.Stream)
                         : System.Drawing.SystemIcons.Application;
                 }
                 catch
