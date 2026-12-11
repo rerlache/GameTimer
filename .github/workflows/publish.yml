@@ -4,18 +4,13 @@ on:
   push:
     branches:
       - main
-    paths:
-      - '**/*.cs'
-      - '**/*.xaml'
-      - '**/*.csproj'
-      - '**/*.sln'
-      - 'AppIcon.ico'
-      - 'AppIcon.png'
-      - '.github/workflows/publish.yml'
+    tags:
+      - 'v*' # Löst Build + GitHub Release aus (z.B. v1.0.0)
   workflow_dispatch:
 
 permissions:
-  contents: read
+  actions: write  # Zum Löschen alter Build-Artifacts
+  contents: write # Erforderlich zum Erstellen von GitHub Releases
 
 jobs:
   publish:
@@ -25,6 +20,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Determine Version
+        id: version
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $cleanVer = "${{ github.ref_name }}" -replace '^v', ''
+            echo "assembly_version=$cleanVer" >> $env:GITHUB_OUTPUT
+            echo "display_version=$cleanVer" >> $env:GITHUB_OUTPUT
+          } else {
+            echo "assembly_version=1.0.0.${{ github.run_number }}" >> $env:GITHUB_OUTPUT
+            echo "display_version=1.0.0-build.${{ github.run_number }}" >> $env:GITHUB_OUTPUT
+          }
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
@@ -47,12 +54,34 @@ jobs:
           -p:PublishSingleFile=true
           -p:PublishTrimmed=false
           -p:PublishReadyToRun=false
-          -p:Version=1.0.${{ github.run_number }}
+          -p:DebugType=None
+          -p:Version=${{ steps.version.outputs.assembly_version }}
           --output .\artifacts\GameTimer-win-x64
+
+      - name: Delete old artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ids = gh api "repos/${{ github.repository }}/actions/artifacts" --paginate --jq '.artifacts[] | select(.name | startswith("GameTimer-win-x64-")) | .id'
+          foreach ($id in $ids) {
+            if ($id) {
+              Write-Host "Deleting old artifact ID: $id"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            }
+          }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GameTimer-win-x64-${{ github.run_number }}
+          name: GameTimer-win-x64-v${{ steps.version.outputs.display_version }}
           path: .\artifacts\GameTimer-win-x64\
           if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" ".\artifacts\GameTimer-win-x64\GameTimer.exe" `
+            --title "GameTimer ${{ github.ref_name }}" `
+            --generate-notes
