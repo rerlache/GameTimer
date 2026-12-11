@@ -4,13 +4,19 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*' # Löst Build + GitHub Release aus (z.B. v1.0.0)
+    paths:
+      - '**/*.cs'
+      - '**/*.xaml'
+      - '**/*.csproj'
+      - '**/*.sln'
+      - 'AppIcon.ico'
+      - 'AppIcon.png'
+      - '.github/workflows/publish.yml'
   workflow_dispatch:
 
 permissions:
-  actions: write  # Zum Löschen alter Build-Artifacts
-  contents: write # Erforderlich zum Erstellen von GitHub Releases
+  actions: write
+  contents: write
 
 jobs:
   publish:
@@ -21,17 +27,33 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Determine Version
+      - name: Determine build version
         id: version
+        shell: pwsh
         run: |
-          if ("${{ github.ref_type }}" -eq "tag") {
-            $cleanVer = "${{ github.ref_name }}" -replace '^v', ''
-            echo "assembly_version=$cleanVer" >> $env:GITHUB_OUTPUT
-            echo "display_version=$cleanVer" >> $env:GITHUB_OUTPUT
-          } else {
-            echo "assembly_version=1.0.0.${{ github.run_number }}" >> $env:GITHUB_OUTPUT
-            echo "display_version=1.0.0-build.${{ github.run_number }}" >> $env:GITHUB_OUTPUT
+          [xml]$project = Get-Content -Raw .\GameTimer.csproj
+          $baseVersion = $project.Project.PropertyGroup.Version |
+            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+            Select-Object -First 1
+
+          if ([string]::IsNullOrWhiteSpace($baseVersion)) {
+            $baseVersion = '1.0.0'
           }
+
+          $buildNumber = '${{ github.run_number }}'
+          $displayVersion = "$baseVersion-build.$buildNumber"
+          $releaseTag = "build-$buildNumber"
+          $releaseTitle = "GameTimer $baseVersion — Build $buildNumber"
+          $artifactName = "GameTimer-win-x64-$displayVersion"
+          $assetName = "$artifactName.zip"
+
+          "base_version=$baseVersion" >> $env:GITHUB_OUTPUT
+          "build_number=$buildNumber" >> $env:GITHUB_OUTPUT
+          "display_version=$displayVersion" >> $env:GITHUB_OUTPUT
+          "release_tag=$releaseTag" >> $env:GITHUB_OUTPUT
+          "release_title=$releaseTitle" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          "asset_name=$assetName" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
@@ -42,7 +64,7 @@ jobs:
         run: dotnet restore .\GameTimer.sln --runtime win-x64
 
       - name: Build
-        run: dotnet build .\GameTimer.sln --configuration Release --no-restore
+        run: dotnet build .\GameTimer.sln --configuration Release --no-restore -p:DebugSymbols=true -p:DebugType=portable
 
       - name: Publish
         run: >-
@@ -54,34 +76,82 @@ jobs:
           -p:PublishSingleFile=true
           -p:PublishTrimmed=false
           -p:PublishReadyToRun=false
-          -p:DebugType=None
-          -p:Version=${{ steps.version.outputs.assembly_version }}
+          -p:DebugSymbols=true
+          -p:DebugType=portable
+          -p:Version=${{ steps.version.outputs.base_version }}
+          -p:AssemblyVersion=${{ steps.version.outputs.base_version }}.0
+          -p:FileVersion=${{ steps.version.outputs.base_version }}.${{ steps.version.outputs.build_number }}
+          -p:InformationalVersion=${{ steps.version.outputs.display_version }}
           --output .\artifacts\GameTimer-win-x64
 
-      - name: Delete old artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Package release asset
+        shell: pwsh
         run: |
-          $ids = gh api "repos/${{ github.repository }}/actions/artifacts" --paginate --jq '.artifacts[] | select(.name | startswith("GameTimer-win-x64-")) | .id'
-          foreach ($id in $ids) {
-            if ($id) {
-              Write-Host "Deleting old artifact ID: $id"
-              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
-            }
+          $assetName = '${{ steps.version.outputs.asset_name }}'
+          $releaseDirectory = '.\artifacts\release-assets'
+
+          if (Test-Path $releaseDirectory) {
+            Remove-Item $releaseDirectory -Recurse -Force
           }
 
-      - name: Upload artifact
+          Copy-Item .\artifacts\GameTimer-win-x64 $releaseDirectory -Recurse
+
+          Get-ChildItem -Path $releaseDirectory -Filter *.pdb -Recurse |
+            Remove-Item -Force
+
+          Compress-Archive `
+            -Path "$releaseDirectory\*" `
+            -DestinationPath ".\artifacts\$assetName" `
+            -CompressionLevel Optimal
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GameTimer-win-x64-v${{ steps.version.outputs.display_version }}
+          name: ${{ steps.version.outputs.artifact_name }}
           path: .\artifacts\GameTimer-win-x64\
           if-no-files-found: error
 
-      - name: Create GitHub Release
-        if: github.ref_type == 'tag'
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: pwsh
         run: |
-          gh release create "${{ github.ref_name }}" ".\artifacts\GameTimer-win-x64\GameTimer.exe" `
-            --title "GameTimer ${{ github.ref_name }}" `
-            --generate-notes
+          $tag = '${{ steps.version.outputs.release_tag }}'
+          $title = '${{ steps.version.outputs.release_title }}'
+          $assetName = '${{ steps.version.outputs.asset_name }}'
+          $assetPath = ".\artifacts\$assetName"
+
+          if (gh release view $tag 2>$null) {
+            gh release edit $tag --title $title --notes "Build ${{ steps.version.outputs.display_version }} for ${{ github.sha }}"
+          } else {
+            gh release create $tag $assetPath `
+              --target ${{ github.sha }} `
+              --title $title `
+              --generate-notes
+          }
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+          gh release upload $tag $assetPath --clobber
+
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Delete older build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $currentName = '${{ steps.version.outputs.artifact_name }}'
+          $jqFilter = '.artifacts[] | select(.name | startswith("GameTimer-win-x64-")) | select(.name != "' + $currentName + '") | .id'
+          $ids = gh api "repos/${{ github.repository }}/actions/artifacts" --paginate --jq $jqFilter
+
+          foreach ($id in $ids) {
+            if ($id) {
+              Write-Host "Deleting older artifact ID: $id"
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+            }
+          }

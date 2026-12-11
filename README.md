@@ -2,6 +2,9 @@
 
 [![Publish GameTimer](https://github.com/rerlache/GameTimer/actions/workflows/publish.yml/badge.svg?branch=main)](https://github.com/rerlache/GameTimer/actions/workflows/publish.yml)
 
+**Current project version:** 1.0.0  
+**Latest release:** [Download the latest GameTimer build](https://github.com/rerlache/GameTimer/releases/latest)
+
 GameTimer is a Windows WPF desktop utility that selects a game process, counts down to a configured end time, warns before the deadline, and closes the game.
 
 ## Requirements
@@ -43,18 +46,26 @@ dotnet publish .\GameTimer.csproj `
 
 The publish output is created in `Publish\`.
 
-## GitHub Actions builds
+## GitHub Actions builds and releases
 
 The `Publish GameTimer` workflow builds and publishes the application when:
 
-- Project files, source files, XAML files, solution/project configuration, application icons, or the workflow itself change on `main`.
+- Relevant project, source, XAML, icon, solution, or workflow files change on `main`.
 - The workflow is started manually from the GitHub Actions page.
 
 A README-only or documentation-only push does not trigger the workflow.
 
-The workflow runs on `windows-latest`, installs the .NET 10 SDK, builds `GameTimer.sln`, and publishes `GameTimer.csproj` for `win-x64` as framework-dependent and single-file.
+The workflow runs on `windows-latest`, reads project base version `1.0.0`, and combines it with GitHub's `run_number` to create a build identity such as `1.0.0-build.42`. Git tags are not used as application versions.
 
-Each run uploads the publish output directly as a GitHub Actions artifact named `GameTimer-win-x64-{run_number}`. GitHub wraps the artifact in an outer ZIP when downloaded; the ZIP contains the executable and publish files directly, with no second ZIP inside.
+Each successful run:
+
+- Publishes the framework-dependent, win-x64, single-file application.
+- Uploads an Actions artifact named `GameTimer-win-x64-1.0.0-build.42`.
+- Creates `GameTimer-win-x64-1.0.0-build.42.zip` as the release asset.
+- Creates or updates a GitHub Release named `GameTimer 1.0.0 — Build 42`.
+- Deletes older matching Actions artifacts after the release succeeds.
+
+GitHub Actions artifacts and GitHub Releases are both downloadable. The Release contains a ZIP with the executable and published support files directly; it does not contain a second nested project ZIP.
 
 To download a build:
 
@@ -62,9 +73,11 @@ To download a build:
 2. Select **Actions**.
 3. Open **Publish GameTimer**.
 4. Select a successful run.
-5. Download **GameTimer-win-x64-{run_number}** from the Artifacts section.
+5. Download the matching `GameTimer-win-x64-{project_version}-build.{run_number}` artifact.
 
-GitHub Actions artifacts are build downloads, not GitHub Releases.
+To download the latest published release:
+
+- Open [the latest GameTimer release](https://github.com/rerlache/GameTimer/releases/latest).
 
 ## Downloaded executable
 

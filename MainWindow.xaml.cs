@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Reflection;
 
 namespace GameTimer
 {
@@ -64,6 +65,7 @@ namespace GameTimer
         public MainWindow()
         {
             InitializeComponent();
+            InitializeVersionDisplay();
             InitializeTimeDropdowns();
 
             _timer = new DispatcherTimer
@@ -73,6 +75,25 @@ namespace GameTimer
             _timer.Tick += Timer_Tick;
 
             LoadRunningProcesses();
+        }
+
+        private void InitializeVersionDisplay()
+        {
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            string version = assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                .InformationalVersion
+                ?.Split('+')[0]
+                .Trim()
+                ?? "1.0.0";
+
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                version = "1.0.0";
+            }
+
+            Title = $"Game Curfew Timer v{version}";
+            LblVersion.Text = $"Version: v{version}";
         }
 
         private void InitializeTimeDropdowns()
