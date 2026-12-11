@@ -1,2 +1,75 @@
 # GameTimer
-The GameTimer checks for the current game, you set a max time until when you want to play the game. when this time is reached, the game will be closed.
+
+GameTimer is a Windows WPF desktop utility that selects a game process, counts down to a configured end time, warns before the deadline, and closes the game.
+
+## Requirements
+
+- Windows 10 or Windows 11
+- Windows x64
+- .NET 10 Desktop Runtime for framework-dependent builds
+
+## Open the solution
+
+Open `GameTimer.sln` in Visual Studio or Visual Studio Code.
+
+## Build
+
+```powershell
+dotnet build .\GameTimer.sln -c Release
+```
+
+## Run
+
+```powershell
+dotnet run --project .\GameTimer.csproj
+```
+
+## Publish locally
+
+The default distribution is a framework-dependent, win-x64, single-file executable. It requires the matching .NET 10 Desktop Runtime:
+
+```powershell
+dotnet publish .\GameTimer.csproj `
+  -c Release `
+  -r win-x64 `
+  --self-contained false `
+  -p:PublishSingleFile=true `
+  -p:PublishReadyToRun=false `
+  -p:PublishTrimmed=false `
+  -o .\Publish
+```
+
+The publish output is created in `Publish\`.
+
+## GitHub Actions builds
+
+The `Publish GameTimer` workflow builds and publishes the application when:
+
+- Commits are pushed to `main`.
+- The workflow is started manually from the GitHub Actions page.
+
+The workflow runs on `windows-latest`, installs the .NET 10 SDK, builds `GameTimer.sln`, and publishes `GameTimer.csproj` for `win-x64` as framework-dependent and single-file.
+
+Each run packages the publish output as `GameTimer-win-x64.zip` and uploads it as a GitHub Actions artifact named `GameTimer-win-x64-{run_number}`.
+
+To download a build:
+
+1. Open the repository in GitHub.
+2. Select **Actions**.
+3. Open **Publish GameTimer**.
+4. Select a successful run.
+5. Download **GameTimer-win-x64-{run_number}** from the Artifacts section.
+
+GitHub Actions artifacts are build downloads, not GitHub Releases.
+
+## Downloaded executable
+
+The ZIP contains the published application for Windows x64. The executable is not code-signed, so Windows SmartScreen or antivirus software may show an additional warning the first time it runs.
+
+Install the .NET 10 Desktop Runtime before starting the framework-dependent executable.
+
+## Application icons
+
+- `AppIcon.ico` is used for executable and Windows-native icon metadata.
+- `AppIcon.png` is embedded and used by the WPF window, taskbar, and Alt+Tab surfaces.
+- `AppIcon_org.png` is retained only as backup artwork and is excluded from build and publish output.
