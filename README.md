@@ -1,5 +1,7 @@
 # GameTimer
 
+[![Publish GameTimer](https://github.com/rerlache/GameTimer/actions/workflows/publish.yml/badge.svg?branch=main)](https://github.com/rerlache/GameTimer/actions/workflows/publish.yml)
+
 GameTimer is a Windows WPF desktop utility that selects a game process, counts down to a configured end time, warns before the deadline, and closes the game.
 
 ## Requirements
@@ -45,12 +47,14 @@ The publish output is created in `Publish\`.
 
 The `Publish GameTimer` workflow builds and publishes the application when:
 
-- Commits are pushed to `main`.
+- Project files, source files, XAML files, solution/project configuration, application icons, or the workflow itself change on `main`.
 - The workflow is started manually from the GitHub Actions page.
+
+A README-only or documentation-only push does not trigger the workflow.
 
 The workflow runs on `windows-latest`, installs the .NET 10 SDK, builds `GameTimer.sln`, and publishes `GameTimer.csproj` for `win-x64` as framework-dependent and single-file.
 
-Each run packages the publish output as `GameTimer-win-x64.zip` and uploads it as a GitHub Actions artifact named `GameTimer-win-x64-{run_number}`.
+Each run uploads the publish output directly as a GitHub Actions artifact named `GameTimer-win-x64-{run_number}`. GitHub wraps the artifact in an outer ZIP when downloaded; the ZIP contains the executable and publish files directly, with no second ZIP inside.
 
 To download a build:
 
@@ -64,7 +68,9 @@ GitHub Actions artifacts are build downloads, not GitHub Releases.
 
 ## Downloaded executable
 
-The ZIP contains the published application for Windows x64. The executable is not code-signed, so Windows SmartScreen or antivirus software may show an additional warning the first time it runs.
+The ZIP contains the published application files for Windows x64 directly, including `GameTimer.exe`. There is no additional ZIP inside it.
+
+The executable is not code-signed, so Windows SmartScreen or antivirus software may show an additional warning the first time it runs.
 
 Install the .NET 10 Desktop Runtime before starting the framework-dependent executable.
 

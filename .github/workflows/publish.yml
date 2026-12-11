@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '**/*.cs'
+      - '**/*.xaml'
+      - '**/*.csproj'
+      - '**/*.sln'
+      - 'AppIcon.ico'
+      - 'AppIcon.png'
+      - '.github/workflows/publish.yml'
   workflow_dispatch:
 
 permissions:
@@ -42,17 +50,9 @@ jobs:
           -p:Version=1.0.${{ github.run_number }}
           --output .\artifacts\GameTimer-win-x64
 
-      - name: Package publish output
-        shell: pwsh
-        run: |
-          Compress-Archive `
-            -Path .\artifacts\GameTimer-win-x64\* `
-            -DestinationPath .\artifacts\GameTimer-win-x64.zip `
-            -CompressionLevel Optimal
-
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: GameTimer-win-x64-${{ github.run_number }}
-          path: .\artifacts\GameTimer-win-x64.zip
+          path: .\artifacts\GameTimer-win-x64\
           if-no-files-found: error
