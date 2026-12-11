@@ -17,7 +17,7 @@
 
   <ItemGroup>
     <Resource Include="AppIcon.png" />
-    <None Include="AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="AppIcon.ico" />
     <None Remove="AppIcon_org.png" />
   </ItemGroup>
 </Project>

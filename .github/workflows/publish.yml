@@ -109,6 +109,9 @@ jobs:
           Get-ChildItem -Path $releaseDirectory -Filter *.pdb -Recurse |
             Remove-Item -Force
 
+          Get-ChildItem -Path $releaseDirectory -Filter *.ico -Recurse |
+            Remove-Item -Force
+
           Compress-Archive `
             -Path "$releaseDirectory\*" `
             -DestinationPath ".\artifacts\$assetName" `
