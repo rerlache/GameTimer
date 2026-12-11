@@ -32,12 +32,22 @@ jobs:
         shell: pwsh
         run: |
           [xml]$project = Get-Content -Raw .\GameTimer.csproj
-          $baseVersion = $project.Project.PropertyGroup.Version |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+          $propertyGroup = $project.Project.PropertyGroup |
+            Where-Object { $_ -ne $null } |
             Select-Object -First 1
 
-          if ([string]::IsNullOrWhiteSpace($baseVersion)) {
-            throw 'GameTimer.csproj must contain a Project/PropertyGroup/Version value.'
+          $projectVersion = [string]$propertyGroup.GameTimerVersion
+
+          if (-not [string]::IsNullOrWhiteSpace($projectVersion) -and
+              $projectVersion -notmatch '^\$\(') {
+            $baseVersion = $projectVersion.Trim()
+          }
+          else {
+            throw 'GameTimer.csproj must contain a concrete Project/PropertyGroup/GameTimerVersion value.'
+          }
+
+          if ($baseVersion -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Invalid semantic version '$baseVersion'. Expected Major.Minor.Patch."
           }
 
           $buildNumber = '${{ github.run_number }}'

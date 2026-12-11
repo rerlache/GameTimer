@@ -9,9 +9,10 @@
     <AssemblyName>GameTimer</AssemblyName>
     <RootNamespace>GameTimer</RootNamespace>
     <ApplicationIcon>AppIcon.ico</ApplicationIcon>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <GameTimerVersion>1.2.0</GameTimerVersion>
+    <AssemblyVersion>$(GameTimerVersion).0</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
-    <Version>$(AssemblyVersion)</Version>
+    <Version>$(GameTimerVersion)</Version>
   </PropertyGroup>
 
   <ItemGroup>
