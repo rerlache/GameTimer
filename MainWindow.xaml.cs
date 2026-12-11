@@ -43,7 +43,6 @@ namespace GameTimer
         private readonly HashSet<int> _targetProcessIds = new();
         private readonly HashSet<int> _announcedWarningMinutes = new();
         private DateTime _lastProcessPollUtc = DateTime.MinValue;
-        private bool _alertShowing = false;
 
         private static readonly SolidColorBrush GrayBrush = CreateFrozenBrush("#E5E7EB");
         private static readonly SolidColorBrush DarkGrayBrush = CreateFrozenBrush("#374151");
@@ -78,19 +77,7 @@ namespace GameTimer
 
         private void InitializeTimeDropdowns()
         {
-            // Populate hours (00 to 23)
-            for (int h = 0; h < 24; h++)
-            {
-                CmbHour.Items.Add(h.ToString("D2"));
-            }
-            CmbHour.SelectedItem = "23"; // Default: 23:xx
-
-            // Populate minutes in 5-minute increments (00 to 55)
-            for (int m = 0; m < 60; m += 5)
-            {
-                CmbMinute.Items.Add(m.ToString("D2"));
-            }
-            CmbMinute.SelectedItem = "30"; // Default: xx:30
+            CmbHour.SelectionChanged += CmbHour_SelectionChanged;
 
             // Populate warning options (in minutes)
             int[] warnOptions = { 5, 10, 15, 20, 30, 45, 60 };
@@ -98,7 +85,87 @@ namespace GameTimer
             {
                 CmbWarnMinutes.Items.Add($"{mins} min");
             }
-            CmbWarnMinutes.SelectedItem = "15 min"; // Default: 15 min
+            CmbWarnMinutes.SelectedItem = "15 min";
+
+            RefreshAvailableEndTimes(DateTime.Now);
+        }
+
+        private void RefreshAvailableEndTimes(DateTime now, bool preserveSelection = true)
+        {
+            string? selectedHour = preserveSelection ? CmbHour.SelectedItem?.ToString() : null;
+            string? selectedMinute = preserveSelection ? CmbMinute.SelectedItem?.ToString() : null;
+
+            _availableEndTimes.Clear();
+
+            DateTime earliest = now;
+            earliest = earliest.AddSeconds(-earliest.Second).AddMilliseconds(-earliest.Millisecond);
+            earliest = earliest.AddMinutes(5 - (earliest.Minute % 5));
+
+            if (earliest <= now)
+            {
+                earliest = earliest.AddMinutes(5);
+            }
+
+            DateTime latest = now.Add(MaximumSessionDuration);
+
+            for (DateTime candidate = earliest; candidate <= latest; candidate = candidate.AddMinutes(5))
+            {
+                _availableEndTimes.Add(candidate);
+            }
+
+            CmbHour.SelectionChanged -= CmbHour_SelectionChanged;
+            CmbHour.Items.Clear();
+
+            foreach (var hour in _availableEndTimes
+                         .Select(time => time.Hour)
+                         .Distinct())
+            {
+                CmbHour.Items.Add(hour.ToString("D2"));
+            }
+
+            CmbHour.SelectionChanged += CmbHour_SelectionChanged;
+
+            if (CmbHour.Items.Contains(selectedHour))
+            {
+                CmbHour.SelectedItem = selectedHour;
+            }
+            else
+            {
+                CmbHour.SelectedIndex = 0;
+            }
+
+            RefreshAvailableMinutes(selectedMinute);
+        }
+
+        private void CmbHour_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            RefreshAvailableMinutes();
+        }
+
+        private void RefreshAvailableMinutes(string? preferredMinute = null)
+        {
+            CmbMinute.Items.Clear();
+
+            if (!int.TryParse(CmbHour.SelectedItem?.ToString(), out int selectedHour))
+                return;
+
+            foreach (var minute in _availableEndTimes
+                         .Where(time => time.Hour == selectedHour)
+                         .Select(time => time.Minute)
+                         .Distinct()
+                         .OrderBy(minute => minute))
+            {
+                CmbMinute.Items.Add(minute.ToString("D2"));
+            }
+
+            if (CmbMinute.Items.Contains(preferredMinute))
+            {
+                CmbMinute.SelectedItem = preferredMinute;
+            }
+            else
+            {
+                CmbMinute.SelectedIndex = 0;
+            }
         }
 
         private void LoadRunningProcesses(string? preferredProcess = null)
@@ -224,10 +291,41 @@ namespace GameTimer
                     return;
                 }
 
-                int selectedHour = int.Parse(CmbHour.SelectedItem?.ToString() ?? "23");
-                int selectedMinute = int.Parse(CmbMinute.SelectedItem?.ToString() ?? "30");
+                string? originallySelectedHour = CmbHour.SelectedItem?.ToString();
+                string? originallySelectedMinute = CmbMinute.SelectedItem?.ToString();
                 string warnText = CmbWarnMinutes.SelectedItem?.ToString() ?? "15 min";
                 _warnMinutes = int.Parse(warnText.Split(' ')[0]);
+
+                DateTime now = DateTime.Now;
+                RefreshAvailableEndTimes(now);
+
+                int.TryParse(originallySelectedHour, out int originalHour);
+                int.TryParse(originallySelectedMinute, out int originalMinute);
+
+                _targetEndTime = _availableEndTimes.FirstOrDefault(time =>
+                    time.Hour == originalHour && time.Minute == originalMinute);
+
+                if (_targetEndTime == default)
+                {
+                    ShowWarningWindow(
+                        "Session Time Limit",
+                        "A game session can be no longer than 2 hours 30 minutes. The end time dropdown has been updated; please choose a valid time.",
+                        false,
+                        12);
+                    return;
+                }
+
+                TimeSpan selectedDuration = _targetEndTime - now;
+                if (selectedDuration <= TimeSpan.Zero || selectedDuration > MaximumSessionDuration)
+                {
+                    ShowWarningWindow(
+                        "Session Time Limit",
+                        "A game session can be no longer than 2 hours 30 minutes. The timer was limited to 2 hours 30 minutes and the dropdowns were updated.",
+                        false,
+                        12);
+                    RefreshAvailableEndTimes(now);
+                    return;
+                }
 
                 if (selectedGame.ProcessName == "AUTO")
                 {
@@ -247,14 +345,6 @@ namespace GameTimer
                 if (!_isAutoDetectMode)
                 {
                     RefreshTargetProcessIds();
-                }
-
-                DateTime now = DateTime.Now;
-                _targetEndTime = new DateTime(now.Year, now.Month, now.Day, selectedHour, selectedMinute, 0);
-
-                if (_targetEndTime <= now)
-                {
-                    _targetEndTime = _targetEndTime.AddDays(1);
                 }
 
                 _targetWarnTime = _targetEndTime.AddMinutes(-_warnMinutes);
@@ -485,10 +575,9 @@ namespace GameTimer
 
         private void TriggerWarningAlert(string message, bool isUrgent)
         {
-            if (_alertShowing || _targetProcessIds.Count == 0)
+            if (_targetProcessIds.Count == 0)
                 return;
 
-            _alertShowing = true;
             SystemSounds.Exclamation.Play();
 
             if (isUrgent)
@@ -496,21 +585,21 @@ namespace GameTimer
                 SystemSounds.Hand.Play();
             }
 
-            try
+            ShowWarningWindow("Game Time Limit Warning", message, isUrgent, isUrgent ? 8 : 12);
+        }
+
+        private void ShowWarningWindow(string title, string message, bool isUrgent, int autoCloseSeconds)
+        {
+            if (_warningWindow == null)
             {
-                MessageBox.Show(
-                    message,
-                    "Game Time Limit Warning",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning,
-                    MessageBoxResult.OK,
-                    MessageBoxOptions.DefaultDesktopOnly
-                );
+                _warningWindow = new WarningWindow(this);
+                _warningWindow.Closed += (_, _) =>
+                {
+                    _warningWindow = null;
+                };
             }
-            finally
-            {
-                _alertShowing = false;
-            }
+
+            _warningWindow.ShowWarning(title, message, isUrgent, autoCloseSeconds);
         }
 
         private async Task CloseTargetProcessGracefullyAsync()
@@ -589,6 +678,8 @@ namespace GameTimer
         private void ResetUI(string statusText)
         {
             _timer.Stop();
+            _warningWindow?.Close();
+            _warningWindow = null;
             _isRunning = false;
             _isAutoDetectMode = false;
             _selectedProcessName = string.Empty;
@@ -606,19 +697,13 @@ namespace GameTimer
             CmbMinute.IsEnabled = true;
             CmbWarnMinutes.IsEnabled = true;
 
-            CountdownBorder.Background = GrayBrush;
-            LblCountdown.Foreground = DarkGrayBrush;
-            LblCountdown.Text = "--:--:--";
-            LblSessionTime.Text = "Game Session: not running";
-
-            BtnToggle.Content = "Start Timer";
-            BtnToggle.Background = GreenBrush;
-            LblStatus.Foreground = BlueBrush;
-            LblStatus.Text = statusText;
+            RefreshAvailableEndTimes(DateTime.Now);
         }
 
         protected override void OnClosing(CancelEventArgs e)
         {
+            _warningWindow?.Close();
+
             if (_isShuttingDown)
             {
                 base.OnClosing(e);
@@ -708,5 +793,9 @@ namespace GameTimer
                 }
             }
         }
+
+        private static readonly TimeSpan MaximumSessionDuration = TimeSpan.FromMinutes(150);
+        private readonly List<DateTime> _availableEndTimes = new();
+        private WarningWindow? _warningWindow;
     }
 }
