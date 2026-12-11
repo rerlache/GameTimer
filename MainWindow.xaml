@@ -6,6 +6,7 @@
         Width="410"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanMinimize"
+        Topmost="True"
         Background="#F3F4F6"
         Icon="pack://application:,,,/AppIcon.png">
 

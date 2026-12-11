@@ -154,13 +154,24 @@ namespace GameTimer
             if (CmbHour.Items.Contains(selectedHour))
             {
                 CmbHour.SelectedItem = selectedHour;
+                RefreshAvailableMinutes(selectedMinute);
             }
             else
             {
-                CmbHour.SelectedIndex = 0;
-            }
+                DateTime defaultEndTime = now.AddHours(2);
+                defaultEndTime = defaultEndTime
+                    .AddSeconds(-defaultEndTime.Second)
+                    .AddMilliseconds(-defaultEndTime.Millisecond);
+                defaultEndTime = defaultEndTime.AddMinutes(5 - (defaultEndTime.Minute % 5));
 
-            RefreshAvailableMinutes(selectedMinute);
+                if (defaultEndTime < earliest)
+                    defaultEndTime = earliest;
+                if (defaultEndTime > latest)
+                    defaultEndTime = latest;
+
+                CmbHour.SelectedItem = defaultEndTime.Hour.ToString("D2");
+                RefreshAvailableMinutes(defaultEndTime.Minute.ToString("D2"));
+            }
         }
 
         private void CmbHour_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
