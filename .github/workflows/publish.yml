@@ -37,7 +37,7 @@ jobs:
             Select-Object -First 1
 
           if ([string]::IsNullOrWhiteSpace($baseVersion)) {
-            $baseVersion = '1.0.0'
+            throw 'GameTimer.csproj must contain a Project/PropertyGroup/Version value.'
           }
 
           $buildNumber = '${{ github.run_number }}'
